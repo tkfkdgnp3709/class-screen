@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 반 화면 보기</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  :root{
+    --bg:#f6f5f1; --panel:#fff; --ink:#1f2328; --muted:#6b7078; --line:#e3e1da;
+    --accent:#2f6f5e; --accent-ink:#fff; --warn:#c2410c; --hand:#d97706; --off:#9ca3af;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;padding:8px 14px}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  button.danger{color:var(--warn)}
+  button:disabled{opacity:.5;cursor:default}
+  input,select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .hidden{display:none!important}
+
+  /* 시작 화면 */
+  .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:32px;max-width:440px;width:100%}
+  .card h1{margin:0 0 6px;font-size:24px}
+  .card p{color:var(--muted);line-height:1.6;margin:0 0 20px}
+  .card label{display:block;font-size:14px;color:var(--muted);margin:14px 0 6px}
+  .card input{width:100%}
+  .card .row{display:flex;gap:8px;margin-top:20px}
+  .card .row button{flex:1;padding:12px}
+  .note{font-size:13px;color:var(--muted);margin-top:16px;line-height:1.6}
+  .err{color:var(--warn);font-size:14px;margin-top:12px}
+
+  /* 교사 화면 */
+  .t-wrap{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+  .side{background:var(--panel);border-right:1px solid var(--line);padding:20px;display:flex;flex-direction:column;gap:16px}
+  .side h2{margin:0;font-size:18px}
+  .code{font-size:48px;font-weight:700;letter-spacing:8px;color:var(--accent)}
+  #qr{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:center}
+  #qr img{width:100%;max-width:220px;image-rendering:pixelated}
+  .small{font-size:13px;color:var(--muted);word-break:break-all}
+  .stat{display:flex;gap:12px;font-size:14px}
+  .stat b{font-size:20px;display:block}
+  .side .grow{flex:1}
+  .main{padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .toolbar .sp{flex:1}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr))}
+  .tile{background:var(--panel);border:2px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  .tile.hand{border-color:var(--hand)}
+  .tile .screen{position:relative;aspect-ratio:16/10;background:#111;cursor:zoom-in}
+  .tile video{width:100%;height:100%;object-fit:contain;display:block}
+  .tile .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:14px;text-align:center;padding:8px}
+  .tile .meta{display:flex;align-items:center;gap:6px;padding:8px 10px;font-size:14px}
+  .tile .meta .name{font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--off);flex:none}
+  .dot.live{background:#16a34a}.dot.wait{background:#eab308}
+  .badge{font-size:12px;background:#fef3c7;color:#92400e;border-radius:6px;padding:2px 6px}
+  .icon{border:none;background:none;padding:2px 4px;font-size:15px;color:var(--muted)}
+  .empty{border:2px dashed var(--line);border-radius:12px;padding:60px 20px;text-align:center;color:var(--muted)}
+
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;z-index:10}
+  .modal .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;color:#fff}
+  .modal .bar .name{font-size:18px;font-weight:600;flex:1}
+  .modal video{flex:1;width:100%;min-height:0;object-fit:contain}
+
+  /* 학생 화면 */
+  .s-live{text-align:center}
+  .s-live .big{font-size:56px}
+  .banner{position:fixed;top:0;left:0;right:0;background:var(--accent);color:#fff;padding:10px;text-align:center;font-size:14px}
+  .msgbox{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:14px;margin-top:16px;text-align:left}
+  .msgbox b{display:block;margin-bottom:4px}
+  #preview{width:100%;border-radius:10px;background:#111;margin-top:16px;max-height:200px}
+
+  .howto{background:#eef5f2;border-radius:12px;padding:14px}
+  .howto .step{font-size:13px;color:var(--muted);margin-top:6px}
+  .addr{font-size:17px;font-weight:700;word-break:break-all;margin:4px 0 10px;font-family:ui-monospace,Consolas,monospace}
+  .fileWarn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
+  details summary{cursor:pointer}
+  .bigjoin{position:fixed;inset:0;background:#fff;z-index:20;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;padding:40px}
+  .bj-step{font-size:3vw;color:var(--muted);margin-top:3vh}
+  .bj-addr{font-size:5vw;font-weight:800;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  .bj-code{font-size:16vw;font-weight:800;letter-spacing:3vw;color:var(--accent);line-height:1.1}
+  .bj-close{font-size:16px;color:var(--muted);margin-top:4vh}
+  @media (max-width:800px){.t-wrap{grid-template-columns:1fr}.side{border-right:none;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+
+<!-- ===== 첫 화면 (교사용) ===== -->
+<section id="home" class="center hidden">
+  <div class="card">
+    <h1>우리 반 화면 보기</h1>
+    <div class="fileWarn hidden"></div>
+    <h3 style="margin:18px 0 0">🎒 학생 입장</h3>
+    <label>선생님이 알려 준 교실 코드 (숫자 4자리)</label>
+    <input id="hCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="예: 4827" style="font-size:28px;letter-spacing:8px;text-align:center">
+    <div class="row"><button class="primary" id="btnJoin">입장하기</button></div>
+    <div class="err" id="hErr"></div>
+    <hr style="border:none;border-top:1px solid var(--line);margin:28px 0 18px">
+    <h3 style="margin:0">👩‍🏫 선생님</h3>
+    <div class="row" style="margin-top:12px"><button id="btnCreate">새 교실 열기</button></div>
+    <div class="note">• 학생 기기: PC·노트북·크롬북의 Chrome/Edge (휴대폰·아이패드는 브라우저 화면 공유를 지원하지 않아요)<br>• 학생이 직접 허락해야만 화면이 보이고, 영상은 저장되지 않아요.</div>
+  </div>
+</section>
+
+<!-- ===== 교사 대시보드 ===== -->
+<section id="teacher" class="t-wrap hidden">
+  <aside class="side">
+    <div class="fileWarn hidden"></div>
+    <div class="howto">
+      <div class="step">① 주소창에 입력</div>
+      <div class="addr" id="tAddr"></div>
+      <div class="step">② 교실 코드 입력</div>
+      <div class="code" id="tCode">----</div>
+    </div>
+    <details>
+      <summary class="small">QR · 링크로 입장 (휴대폰 등)</summary>
+      <div id="qr" style="margin-top:8px"></div>
+      <div class="small" id="tLink" style="margin-top:6px"></div>
+    </details>
+    <button id="btnCopy">학생 주소 복사 (클래스룸·패들렛에 붙여넣기)</button>
+    <button id="btnBig">📺 TV에 크게 띄우기</button>
+    <div class="stat">
+      <div><b id="nLive">0</b>공유 중</div>
+      <div><b id="nWait">0</b>대기</div>
+      <div><b id="nHand">0</b>도움 요청</div>
+    </div>
+    <div class="small" id="tStatus">서버에 연결하는 중…</div>
+    <div class="grow"></div>
+    <button class="danger" id="btnEnd">수업 종료</button>
+  </aside>
+  <main class="main">
+    <div class="toolbar">
+      <label class="small">한 줄에
+        <select id="cols"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
+      </label>
+      <select id="sort"><option value="join">입장순</option><option value="name">이름순</option></select>
+      <span class="sp"></span>
+      <button id="btnMsgAll">전체 메시지</button>
+      <button id="btnClearHands">도움 요청 모두 확인</button>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="empty" class="empty">아직 들어온 학생이 없어요.<br>왼쪽 📺 TV에 크게 띄우기를 눌러 주소와 코드를 보여 주세요.</div>
+  </main>
+</section>
+
+<div id="bigJoin" class="bigjoin hidden">
+  <div>
+    <div class="bj-step">① 주소창에 입력하세요</div>
+    <div class="bj-addr" id="bjAddr"></div>
+    <div class="bj-step">② 교실 코드</div>
+    <div class="bj-code" id="bjCode"></div>
+    <div class="bj-close">화면을 누르면 닫혀요</div>
+  </div>
+</div>
+
+<div id="modal" class="modal hidden">
+  <div class="bar">
+    <span class="name" id="mName"></span>
+    <button id="mMsg">메시지</button>
+    <button id="mShot">스크린샷 저장</button>
+    <button id="mClose">닫기 ✕</button>
+  </div>
+  <video id="mVideo" autoplay playsinline muted></video>
+</div>
+
+<!-- ===== 학생 화면 ===== -->
+<section id="student" class="center hidden">
+  <div class="card" id="sJoin">
+    <h1>수업 입장</h1>
+    <p>이름을 적고 <b>화면 공유 시작</b>을 누른 뒤, 보여 줄 화면을 고르세요. 선생님이 내 화면을 볼 수 있게 돼요.</p>
+    <label>교실 코드</label><input id="sCode" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="숫자 4자리">
+    <label>이름 (번호 포함 예: 12 김민준)</label><input id="sName" maxlength="20" autocomplete="off">
+    <div class="row"><button class="primary" id="btnShare">화면 공유 시작</button></div>
+    <div class="err" id="sErr"></div>
+    <div class="note" id="sNote">공유 창에서 <b>전체 화면</b>을 고르면 선생님이 수업 활동을 가장 잘 볼 수 있어요. 언제든 공유를 멈출 수 있어요.</div>
+  </div>
+  <div class="card s-live hidden" id="sLive">
+    <div class="big">🖥️</div>
+    <h1 id="sTitle">선생님께 화면을 보여 주는 중</h1>
+    <p id="sSub">이 창은 닫지 말고 활동하던 화면으로 돌아가세요.</p>
+    <video id="preview" autoplay playsinline muted></video>
+    <div class="row">
+      <button id="btnHand">✋ 도움 요청</button>
+      <button class="danger" id="btnStop">공유 멈추기</button>
+    </div>
+    <div id="sMsgs"></div>
+  </div>
+</section>
+<div class="banner hidden" id="sBanner">● 선생님이 내 화면을 보고 있어요</div>
+
+<script>
+const PREFIX = 'urclass-scr-v1-';          // PeerJS 공개 서버에서 다른 앱과 겹치지 않게
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const baseUrl = location.origin + location.pathname.replace(/index\.html$/,'');
+// 학생이 주소창에 칠 짧은 주소 (https://, index.html, 끝 / 빼기)
+const shortAddr = (location.host + location.pathname).replace(/index\.html$/,'').replace(/\/$/,'');
+const isLocalFile = location.protocol === 'file:';
+if (isLocalFile) document.querySelectorAll('.fileWarn').forEach(el => {
+  el.classList.remove('hidden');
+  el.innerHTML = '⚠️ 지금은 선생님 컴퓨터 안의 파일을 바로 열었어요. 이 주소는 학생 노트북에서 열리지 않고 <b>검색 화면</b>이 떠요.<br>먼저 이 파일을 Netlify나 GitHub Pages에 올린 뒤, 그 인터넷 주소로 열어 주세요.';
+});
+const makeCode = () => String(1000 + Math.floor(Math.random()*9000));   // 숫자 4자리 (1000~9999)
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PEER_OPTS = {config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}};
+
+if (params.has('room')) initStudent(); else initHome();
+
+/* ==================== 교사 ==================== */
+function initHome(){
+  $('home').classList.remove('hidden');
+  let saved = null;
+  try { saved = sessionStorage.getItem('teacherRoom'); } catch(e){}
+  if (saved && !/^\d{4}$/.test(saved)) saved = null;   // 예전 6자리 코드는 버림
+  if (saved && params.has('teacher')) { startTeacher(saved); return; }   // 선생님 새로고침 시 같은 코드 유지
+  $('btnCreate').onclick = () => {
+    history.replaceState(null, '', baseUrl + '?teacher');
+    startTeacher(saved || makeCode());
+  };
+  const join = () => {
+    const c = $('hCode').value.trim();
+    if (!/^\d{4}$/.test(c)) { $('hErr').textContent = '숫자 4자리를 넣어 주세요.'; return; }
+    location.href = baseUrl + '?room=' + c;
+  };
+  $('btnJoin').onclick = join;
+  $('hCode').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+  $('hCode').addEventListener('input', () => { $('hCode').value = $('hCode').value.replace(/\D/g,''); $('hErr').textContent=''; });
+  $('hCode').focus();
+}
+
+function startTeacher(code, retry=0){
+  $('home').classList.add('hidden');
+  $('teacher').classList.remove('hidden');
+  try { sessionStorage.setItem('teacherRoom', code); } catch(e){}
+  const link = baseUrl + '?room=' + code;
+  $('tCode').textContent = code;
+  $('tLink').textContent = link;
+  $('tAddr').textContent = isLocalFile ? '(아직 인터넷 주소 없음)' : shortAddr;
+  $('bjAddr').textContent = $('tAddr').textContent;
+  $('bjCode').textContent = code;
+  $('btnBig').onclick = () => $('bigJoin').classList.remove('hidden');
+  $('bigJoin').onclick = () => $('bigJoin').classList.add('hidden');
+  try { const qr = qrcode(0,'M'); qr.addData(link); qr.make(); $('qr').innerHTML = qr.createImgTag(8, 8); }
+  catch(e) { $('qr').textContent = 'QR을 불러오지 못했어요 (인터넷 확인)'; }
+  $('btnCopy').onclick = () => navigator.clipboard.writeText(link).then(()=>{$('btnCopy').textContent='복사됨 ✓';setTimeout(()=>$('btnCopy').textContent='학생 주소 복사',1500)});
+
+  if (typeof Peer === 'undefined') { $('tStatus').textContent = '연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.'; return; }
+  const students = new Map();   // peerId -> {name, conn, call, stream, joined, hand, state, el}
+  const peer = new Peer(PREFIX + code, PEER_OPTS);
+  window.__peer = peer;
+
+  peer.on('open', () => setStatus('수업 진행 중 · 학생 입장 가능'));
+  peer.on('disconnected', () => { setStatus('연결이 잠시 끊겨 다시 잇는 중…'); setTimeout(()=>!peer.destroyed && peer.reconnect(), 1500); });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') {
+      // 새로고침 직후 이전 연결이 아직 남아 있을 수 있음 → 잠시 후 같은 코드로 재시도
+      peer.destroy();
+      if (retry < 6) { setStatus('이전 연결 정리 중… 잠시만요'); setTimeout(()=>startTeacher(code, retry+1), 2500); }
+      else { setStatus('이 코드를 쓸 수 없어 새 코드로 바꿉니다'); try{sessionStorage.removeItem('teacherRoom')}catch(e){}; setTimeout(()=>startTeacher(makeCode()), 1000); }
+    } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+      setStatus('연결 서버에 닿지 않아요. 인터넷을 확인해 주세요.');
+    } else console.warn(err);
+  });
+
+  peer.on('connection', conn => {
+    conn.on('open', () => {
+      const name = (conn.metadata && conn.metadata.name || '이름 없음').slice(0,20);
+      let s = students.get(conn.peer);
+      if (!s) { s = {name, joined: Date.now(), hand:false, state:'wait'}; students.set(conn.peer, s); }
+      s.name = name; s.conn = conn;
+      if (s.state === 'off') s.state = 'wait';
+      render();
+    });
+    conn.on('data', d => {
+      const s = students.get(conn.peer); if (!s || !d) return;
+      if (d.type === 'hand') { s.hand = !!d.on; if (s.hand) beep(); }
+      if (d.type === 'stopped') { s.state = 'wait'; s.stream = null; }
+      render();
+    });
+    conn.on('close', () => { const s = students.get(conn.peer); if (s){ s.state='off'; s.stream=null; render(); } });
+  });
+
+  peer.on('call', call => {
+    call.answer();
+    call.on('stream', stream => {
+      let s = students.get(call.peer);
+      if (!s) { s = {name:(call.metadata&&call.metadata.name)||'이름 없음', joined:Date.now(), hand:false}; students.set(call.peer, s); }
+      s.call = call; s.stream = stream; s.state = 'live';
+      render();
+    });
+    call.on('close', () => { const s = students.get(call.peer); if (s && s.call === call){ s.stream=null; if (s.state==='live') s.state='wait'; render(); } });
+  });
+
+  function setStatus(t){ $('tStatus').textContent = t; }
+
+  $('cols').onchange = () => $('grid').style.setProperty('--cols', $('cols').value);
+  $('grid').style.setProperty('--cols', $('cols').value);
+  $('sort').onchange = render;
+
+  function send(s, msg){ if (s.conn && s.conn.open) s.conn.send(msg); }
+  function askMessage(targets, label){
+    const text = prompt(label + '에게 보낼 메시지'); if (!text) return;
+    targets.forEach(s => send(s, {type:'msg', text}));
+  }
+  $('btnMsgAll').onclick = () => askMessage([...students.values()].filter(s=>s.state!=='off'), '모든 학생');
+  $('btnClearHands').onclick = () => { students.forEach(s=>{ if (s.hand){ s.hand=false; send(s,{type:'handAck'}); } }); render(); };
+  $('btnEnd').onclick = () => {
+    if (!confirm('수업을 종료할까요? 모든 학생의 공유가 끊어져요.')) return;
+    students.forEach(s => send(s, {type:'end'}));
+    setTimeout(()=>{ peer.destroy(); try{sessionStorage.removeItem('teacherRoom')}catch(e){}; location.href = baseUrl; }, 400);
+  };
+
+  // 확대 보기
+  let modalId = null;
+  function openModal(id){
+    const s = students.get(id); if (!s || !s.stream) return;
+    modalId = id; $('mName').textContent = s.name; $('mVideo').srcObject = s.stream;
+    $('modal').classList.remove('hidden');
+  }
+  $('mClose').onclick = () => { modalId=null; $('mVideo').srcObject=null; $('modal').classList.add('hidden'); };
+  $('mMsg').onclick = () => { const s = students.get(modalId); if (s) askMessage([s], s.name); };
+  $('mShot').onclick = () => {
+    const v = $('mVideo'), s = students.get(modalId); if (!v.videoWidth) return;
+    const c = document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight;
+    c.getContext('2d').drawImage(v,0,0);
+    const a = document.createElement('a'); a.download = `${s?s.name:'학생'}_${new Date().toLocaleTimeString('ko-KR').replace(/[: ]/g,'')}.png`;
+    a.href = c.toDataURL('image/png'); a.click();
+  };
+  document.addEventListener('keydown', e => { if (e.key==='Escape' && modalId) $('mClose').click(); });
+
+  function render(){
+    const grid = $('grid');
+    const list = [...students.entries()];
+    if ($('sort').value === 'name') list.sort((a,b)=>a[1].name.localeCompare(b[1].name,'ko',{numeric:true}));
+    else list.sort((a,b)=>a[1].joined-b[1].joined);
+    $('empty').classList.toggle('hidden', list.length>0);
+    let live=0, wait=0, hand=0;
+    const keep = new Set();
+    list.forEach(([id, s]) => {
+      keep.add(id);
+      if (s.state==='live') live++; else if (s.state==='wait') wait++;
+      if (s.hand) hand++;
+      if (!s.el) {
+        s.el = document.createElement('div'); s.el.className='tile';
+        s.el.innerHTML = `<div class="screen"><video autoplay playsinline muted></video><div class="ph"></div></div>
+          <div class="meta"><span class="dot"></span><span class="name"></span><span class="badge hidden">✋ 도움</span>
+          <button class="icon" title="메시지">💬</button><button class="icon" title="목록에서 빼기">✕</button></div>`;
+        s.el.querySelector('.screen').onclick = () => openModal(id);
+        const [bMsg, bKick] = s.el.querySelectorAll('.icon');
+        bMsg.onclick = () => askMessage([s], s.name);
+        bKick.onclick = () => {
+          if (!confirm(`${s.name} 학생을 목록에서 뺄까요?`)) return;
+          send(s,{type:'kick'}); if (s.call) s.call.close(); if (s.conn) setTimeout(()=>s.conn.close(),300);
+          s.el.remove(); students.delete(id); render();
+        };
+      }
+      const v = s.el.querySelector('video'), ph = s.el.querySelector('.ph');
+      if (v.srcObject !== (s.stream||null)) v.srcObject = s.stream || null;
+      ph.classList.toggle('hidden', s.state==='live');
+      ph.textContent = s.state==='off' ? '연결 끊김' : '화면 공유를 기다리는 중';
+      s.el.querySelector('.name').textContent = s.name;
+      s.el.querySelector('.dot').className = 'dot ' + (s.state==='live'?'live':s.state==='wait'?'wait':'');
+      s.el.querySelector('.badge').classList.toggle('hidden', !s.hand);
+      s.el.classList.toggle('hand', s.hand);
+      grid.appendChild(s.el);   // 정렬 순서대로 다시 붙이기
+      if (modalId===id && s.stream && $('mVideo').srcObject!==s.stream) $('mVideo').srcObject = s.stream;
+    });
+    [...grid.children].forEach(el => { if (![...students.values()].some(s=>s.el===el)) el.remove(); });
+    $('nLive').textContent=live; $('nWait').textContent=wait; $('nHand').textContent=hand;
+  }
+
+  let actx;
+  function beep(){ try{ actx = actx || new AudioContext(); const o=actx.createOscillator(), g=actx.createGain(); o.frequency.value=880; g.gain.value=.08; o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime+.15);}catch(e){} }
+  window.addEventListener('beforeunload', () => peer.destroy());
+}
+
+/* ==================== 학생 ==================== */
+function initStudent(){
+  $('student').classList.remove('hidden');
+  $('sCode').value = (params.get('room')||'').toUpperCase();
+  try { $('sName').value = localStorage.getItem('studentName') || ''; } catch(e){}
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    $('btnShare').disabled = true;
+    $('sErr').innerHTML = '이 기기(휴대폰·태블릿)에서는 브라우저 화면 공유가 안 돼요.<br>PC나 크롬북의 Chrome 또는 Edge로 이 주소를 열어 주세요.';
+    return;
+  }
+
+  let stream=null, peer=null, conn=null, call=null, hand=false, ended=false, retryTimer=null;
+
+  $('btnShare').onclick = async () => {
+    const code = $('sCode').value.trim().toUpperCase(), name = $('sName').value.trim();
+    $('sErr').textContent = '';
+    if (!/^\d{4}$/.test(code)) return $('sErr').textContent = '교실 코드 숫자 4자리를 확인해 주세요.';
+    if (!name) return $('sErr').textContent = '이름을 적어 주세요.';
+    try { localStorage.setItem('studentName', name); } catch(e){}
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video:{frameRate:{ideal:5, max:10}, width:{max:1280}, height:{max:800}, displaySurface:'monitor'},
+        audio:false
+      });
+    } catch(e) {
+      return $('sErr').textContent = '화면 공유를 허락하지 않았어요. 다시 눌러 화면을 골라 주세요.';
+    }
+    stream.getVideoTracks()[0].addEventListener('ended', stopShare);
+    $('preview').srcObject = stream;
+    $('sJoin').classList.add('hidden'); $('sLive').classList.remove('hidden');
+    setLive('선생님께 연결하는 중…', '잠시만 기다려 주세요.');
+    connect(code, name);
+  };
+
+  function connect(code, name){
+    const teacherId = PREFIX + code;
+    if (!peer || peer.destroyed) {
+      peer = new Peer(PEER_OPTS);
+      peer.on('open', () => dial());
+      peer.on('disconnected', () => !peer.destroyed && setTimeout(()=>peer.reconnect(),1500));
+      peer.on('error', err => {
+        if (err.type === 'peer-unavailable') { setLive('선생님 교실을 찾고 있어요…', '코드가 맞는지, 선생님이 교실을 열었는지 확인해 주세요. 자동으로 다시 시도해요.'); scheduleRetry(); }
+        else if (err.type === 'network' || err.type==='server-error' || err.type==='socket-error') { setLive('인터넷 연결을 확인해 주세요', '자동으로 다시 시도해요.'); scheduleRetry(); }
+        else console.warn(err);
+      });
+    } else if (peer.open) dial();
+
+    function dial(){
+      if (ended) return;
+      conn = peer.connect(teacherId, {metadata:{name}, reliable:true});
+      conn.on('open', () => {
+        call = peer.call(teacherId, stream, {metadata:{name}});
+        setLive('선생님께 화면을 보여 주는 중', '이 창은 닫지 말고 활동하던 화면으로 돌아가세요.');
+        $('sBanner').classList.remove('hidden');
+        if (hand) conn.send({type:'hand', on:true});
+      });
+      conn.on('data', onTeacher);
+      conn.on('close', () => { if (!ended) { $('sBanner').classList.add('hidden'); setLive('선생님과 연결이 끊겼어요', '자동으로 다시 연결하는 중…'); scheduleRetry(); } });
+    }
+    function scheduleRetry(){ clearTimeout(retryTimer); if (!ended && stream) retryTimer = setTimeout(()=>connect(code,name), 3000); }
+  }
+
+  function onTeacher(d){
+    if (!d) return;
+    if (d.type === 'msg') { addMsg('선생님 메시지', d.text); notify(d.text); }
+    if (d.type === 'handAck') { hand=false; $('btnHand').textContent='✋ 도움 요청'; addMsg('알림', '선생님이 도움 요청을 확인했어요.'); }
+    if (d.type === 'end' || d.type === 'kick') { finish(d.type==='end' ? '수업이 끝났어요. 수고했어요!' : '선생님이 공유를 마쳤어요.'); }
+  }
+
+  $('btnHand').onclick = () => {
+    hand = !hand;
+    $('btnHand').textContent = hand ? '✋ 요청 취소' : '✋ 도움 요청';
+    if (conn && conn.open) conn.send({type:'hand', on:hand});
+  };
+  $('btnStop').onclick = stopShare;
+
+  function stopShare(){
+    if (conn && conn.open) conn.send({type:'stopped'});
+    finish('화면 공유를 멈췄어요.', true);
+  }
+  function finish(title, canRestart){
+    ended = true; clearTimeout(retryTimer);
+    if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null;
+    if (call) call.close();
+    setTimeout(()=>{ if (peer) peer.destroy(); }, 300);
+    $('sBanner').classList.add('hidden');
+    $('preview').srcObject=null; $('preview').classList.add('hidden');
+    $('btnHand').classList.add('hidden'); $('btnStop').classList.add('hidden');
+    setLive(title, canRestart ? '다시 보여 주려면 아래 버튼을 눌러요.' : '이 창을 닫아도 돼요.');
+    if (canRestart) {
+      const b = document.createElement('button'); b.className='primary'; b.textContent='다시 공유하기';
+      b.onclick = () => location.reload();
+      $('sLive').querySelector('.row').appendChild(b);
+    }
+  }
+  function setLive(t, sub){ $('sTitle').textContent=t; $('sSub').textContent=sub; }
+  function addMsg(title, text){
+    const d=document.createElement('div'); d.className='msgbox';
+    d.innerHTML=`<b>${esc(title)} · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</b>${esc(text)}`;
+    $('sMsgs').prepend(d);
+  }
+  function notify(text){
+    document.title = '💬 선생님 메시지';
+    setTimeout(()=>document.title='우리 반 화면 보기', 8000);
+    try {
+      if (Notification.permission==='granted') new Notification('선생님 메시지', {body:text});
+    } catch(e){}
+  }
+  try { if (window.Notification && Notification.permission==='default') $('btnShare').addEventListener('click', ()=>Notification.requestPermission(), {once:true}); } catch(e){}
+}
+</script>
+</body>
+</html>
