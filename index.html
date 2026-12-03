@@ -79,10 +79,21 @@
   .fileWarn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:10px;padding:12px;font-size:13px;line-height:1.6}
   details summary{cursor:pointer}
   .bigjoin{position:fixed;inset:0;background:#fff;z-index:20;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;padding:40px}
-  .bj-step{font-size:3vw;color:var(--muted);margin-top:3vh}
-  .bj-addr{font-size:5vw;font-weight:800;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
-  .bj-code{font-size:16vw;font-weight:800;letter-spacing:3vw;color:var(--accent);line-height:1.1}
-  .bj-close{font-size:16px;color:var(--muted);margin-top:4vh}
+  .bigjoin{flex-direction:column}
+  .bj-wrap{display:flex;align-items:center;gap:5vw;text-align:left}
+  .bj-qr img{width:min(42vw,78vh);height:auto;image-rendering:pixelated;display:block}
+  .bj-step{font-size:2.6vw;color:var(--muted);margin-top:2vh}
+  .bj-addr{font-size:2vw;font-weight:700;word-break:break-all;max-width:40vw}
+  .bj-code{font-size:13vw;font-weight:800;letter-spacing:1.5vw;color:var(--accent);line-height:1.1}
+  .bj-close{font-size:16px;color:var(--muted);margin-top:3vh}
+  .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:30;padding:20px}
+  .dlg .box{background:#fff;border-radius:14px;padding:24px;width:100%;max-width:420px}
+  .dlg .box p{margin:0 0 14px;font-size:17px;line-height:1.5}
+  .dlg .box input{width:100%;margin-bottom:14px}
+  .dlg .btns{display:flex;gap:8px;justify-content:flex-end}
+  .diag{font-size:13px;line-height:1.7;margin-top:12px;text-align:left;color:var(--muted)}
+  .sandbox{position:fixed;top:0;left:0;right:0;z-index:40;background:#991b1b;color:#fff;padding:12px 16px;font-size:15px;text-align:center;line-height:1.5}
+  .sandbox a{color:#fff;font-weight:700}
   @media (max-width:800px){.t-wrap{grid-template-columns:1fr}.side{border-right:none;border-bottom:1px solid var(--line)}}
 </style>
 </head>
@@ -110,16 +121,13 @@
   <aside class="side">
     <div class="fileWarn hidden"></div>
     <div class="howto">
-      <div class="step">① 주소창에 입력</div>
-      <div class="addr" id="tAddr"></div>
-      <div class="step">② 교실 코드 입력</div>
+      <div class="step">QR로 입장</div>
+      <div id="qr" style="margin-top:6px"></div>
+      <div class="step">교실 코드</div>
       <div class="code" id="tCode">----</div>
+      <div class="small" id="tAddr"></div>
     </div>
-    <details>
-      <summary class="small">QR · 링크로 입장 (휴대폰 등)</summary>
-      <div id="qr" style="margin-top:8px"></div>
-      <div class="small" id="tLink" style="margin-top:6px"></div>
-    </details>
+    <div class="small hidden" id="tLink"></div>
     <button id="btnCopy">학생 주소 복사 (클래스룸·패들렛에 붙여넣기)</button>
     <button id="btnBig">📺 TV에 크게 띄우기</button>
     <div class="stat">
@@ -147,14 +155,22 @@
 </section>
 
 <div id="bigJoin" class="bigjoin hidden">
-  <div>
-    <div class="bj-step">① 주소창에 입력하세요</div>
-    <div class="bj-addr" id="bjAddr"></div>
-    <div class="bj-step">② 교실 코드</div>
-    <div class="bj-code" id="bjCode"></div>
-    <div class="bj-close">화면을 누르면 닫혀요</div>
+  <div class="bj-wrap">
+    <div id="bjQr" class="bj-qr"></div>
+    <div>
+      <div class="bj-step">QR을 찍거나 주소창에 입력</div>
+      <div class="bj-addr" id="bjAddr"></div>
+      <div class="bj-step">교실 코드</div>
+      <div class="bj-code" id="bjCode"></div>
+    </div>
   </div>
+  <div class="bj-close">화면을 누르면 닫혀요</div>
 </div>
+
+<div id="dlg" class="dlg hidden"><div class="box">
+  <p id="dlgText"></p><input id="dlgInput" class="hidden" maxlength="200" autocomplete="off">
+  <div class="btns"><button id="dlgNo">취소</button><button class="primary" id="dlgYes">확인</button></div>
+</div></div>
 
 <div id="modal" class="modal hidden">
   <div class="bar">
@@ -186,6 +202,7 @@
       <button id="btnHand">✋ 도움 요청</button>
       <button class="danger" id="btnStop">공유 멈추기</button>
     </div>
+    <div class="diag" id="sDiag"></div>
     <div id="sMsgs"></div>
   </div>
 </section>
@@ -206,6 +223,29 @@ if (isLocalFile) document.querySelectorAll('.fileWarn').forEach(el => {
 const makeCode = () => String(1000 + Math.floor(Math.random()*9000));   // 숫자 4자리 (1000~9999)
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PEER_OPTS = {config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}};
+
+const SITE = 'https://tkfkdgnp3709.github.io/class-screen/';
+
+// 페이지 안 확인·입력 창 (일부 환경에서 confirm/prompt가 막혀도 동작)
+function ask(text, withInput){
+  return new Promise(res => {
+    $('dlgText').textContent = text;
+    const inp = $('dlgInput'); inp.value=''; inp.classList.toggle('hidden', !withInput);
+    $('dlg').classList.remove('hidden'); if (withInput) inp.focus();
+    const done = v => { $('dlg').classList.add('hidden'); $('dlgYes').onclick=$('dlgNo').onclick=inp.onkeydown=null; res(v); };
+    $('dlgYes').onclick = () => done(withInput ? inp.value.trim() : true);
+    $('dlgNo').onclick = () => done(withInput ? '' : false);
+    inp.onkeydown = e => { if (e.key==='Enter') $('dlgYes').click(); };
+  });
+}
+
+// Claude 미리보기 등 다른 페이지 안에 끼워져 열린 경우: 화면 공유·연결이 막힘
+let framed = false; try { framed = window.self !== window.top; } catch(e){ framed = true; }
+if (framed || /claude|anthropic/.test(location.hostname)) {
+  const b = document.createElement('div'); b.className='sandbox';
+  b.innerHTML = '⚠️ 이 미리보기 화면에서는 화면 공유·연결·수업 종료가 작동하지 않아요. <a href="'+SITE+'" target="_blank" rel="noopener">'+SITE.replace('https://','')+'</a> 를 Chrome에서 직접 열어 주세요.';
+  document.body.appendChild(b);
+}
 
 if (params.has('room')) initStudent(); else initHome();
 
@@ -239,12 +279,15 @@ function startTeacher(code, retry=0){
   $('tCode').textContent = code;
   $('tLink').textContent = link;
   $('tAddr').textContent = isLocalFile ? '(아직 인터넷 주소 없음)' : shortAddr;
-  $('bjAddr').textContent = $('tAddr').textContent;
+  $('bjAddr').textContent = isLocalFile ? '' : shortAddr;
   $('bjCode').textContent = code;
   $('btnBig').onclick = () => $('bigJoin').classList.remove('hidden');
   $('bigJoin').onclick = () => $('bigJoin').classList.add('hidden');
-  try { const qr = qrcode(0,'M'); qr.addData(link); qr.make(); $('qr').innerHTML = qr.createImgTag(8, 8); }
-  catch(e) { $('qr').textContent = 'QR을 불러오지 못했어요 (인터넷 확인)'; }
+  try {
+    const qr = qrcode(0,'M'); qr.addData(link); qr.make();
+    $('qr').innerHTML = qr.createImgTag(8, 8);
+    $('bjQr').innerHTML = qr.createImgTag(16, 16);
+  } catch(e) { $('qr').textContent = $('bjQr').textContent = 'QR을 불러오지 못했어요 (인터넷 확인)'; }
   $('btnCopy').onclick = () => navigator.clipboard.writeText(link).then(()=>{$('btnCopy').textContent='복사됨 ✓';setTimeout(()=>$('btnCopy').textContent='학생 주소 복사',1500)});
 
   if (typeof Peer === 'undefined') { $('tStatus').textContent = '연결 도구를 불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요.'; return; }
@@ -252,7 +295,8 @@ function startTeacher(code, retry=0){
   const peer = new Peer(PREFIX + code, PEER_OPTS);
   window.__peer = peer;
 
-  peer.on('open', () => setStatus('수업 진행 중 · 학생 입장 가능'));
+  const openTimer = setTimeout(() => { if (!peer.open) setStatus('⚠️ 연결 서버(0.peerjs.com)에 접속하지 못하고 있어요. 학교 인터넷이 막고 있을 수 있어요. 휴대폰 핫스팟으로 바꿔 시험해 보세요.'); }, 10000);
+  peer.on('open', () => { clearTimeout(openTimer); setStatus('✅ 연결 서버 접속됨 · 학생 입장 가능'); });
   peer.on('disconnected', () => { setStatus('연결이 잠시 끊겨 다시 잇는 중…'); setTimeout(()=>!peer.destroyed && peer.reconnect(), 1500); });
   peer.on('error', err => {
     if (err.type === 'unavailable-id') {
@@ -285,6 +329,11 @@ function startTeacher(code, retry=0){
 
   peer.on('call', call => {
     call.answer();
+    const pc = call.peerConnection;
+    if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+      const s = students.get(call.peer);
+      if (s && pc.iceConnectionState === 'failed') { s.state = 'fail'; s.stream = null; render(); }
+    });
     call.on('stream', stream => {
       let s = students.get(call.peer);
       if (!s) { s = {name:(call.metadata&&call.metadata.name)||'이름 없음', joined:Date.now(), hand:false}; students.set(call.peer, s); }
@@ -301,14 +350,16 @@ function startTeacher(code, retry=0){
   $('sort').onchange = render;
 
   function send(s, msg){ if (s.conn && s.conn.open) s.conn.send(msg); }
-  function askMessage(targets, label){
-    const text = prompt(label + '에게 보낼 메시지'); if (!text) return;
-    targets.forEach(s => send(s, {type:'msg', text}));
+  async function askMessage(targets, label){
+    if (!targets.length) return ask('지금 연결된 학생이 없어요.');
+    const text = await ask(label + '에게 보낼 메시지', true); if (!text) return;
+    let sent = 0; targets.forEach(s => { if (s.conn && s.conn.open){ s.conn.send({type:'msg', text}); sent++; } });
+    setStatus(`💬 메시지를 ${sent}명에게 보냈어요` + (sent<targets.length ? ` (${targets.length-sent}명은 연결 안 됨)` : ''));
   }
   $('btnMsgAll').onclick = () => askMessage([...students.values()].filter(s=>s.state!=='off'), '모든 학생');
   $('btnClearHands').onclick = () => { students.forEach(s=>{ if (s.hand){ s.hand=false; send(s,{type:'handAck'}); } }); render(); };
-  $('btnEnd').onclick = () => {
-    if (!confirm('수업을 종료할까요? 모든 학생의 공유가 끊어져요.')) return;
+  $('btnEnd').onclick = async () => {
+    if (!await ask('수업을 종료할까요? 모든 학생의 공유가 끊어져요.')) return;
     students.forEach(s => send(s, {type:'end'}));
     setTimeout(()=>{ peer.destroy(); try{sessionStorage.removeItem('teacherRoom')}catch(e){}; location.href = baseUrl; }, 400);
   };
@@ -351,8 +402,8 @@ function startTeacher(code, retry=0){
         s.el.querySelector('.screen').onclick = () => openModal(id);
         const [bMsg, bKick] = s.el.querySelectorAll('.icon');
         bMsg.onclick = () => askMessage([s], s.name);
-        bKick.onclick = () => {
-          if (!confirm(`${s.name} 학생을 목록에서 뺄까요?`)) return;
+        bKick.onclick = async () => {
+          if (!await ask(`${s.name} 학생을 목록에서 뺄까요?`)) return;
           send(s,{type:'kick'}); if (s.call) s.call.close(); if (s.conn) setTimeout(()=>s.conn.close(),300);
           s.el.remove(); students.delete(id); render();
         };
@@ -360,7 +411,7 @@ function startTeacher(code, retry=0){
       const v = s.el.querySelector('video'), ph = s.el.querySelector('.ph');
       if (v.srcObject !== (s.stream||null)) v.srcObject = s.stream || null;
       ph.classList.toggle('hidden', s.state==='live');
-      ph.textContent = s.state==='off' ? '연결 끊김' : '화면 공유를 기다리는 중';
+      ph.textContent = s.state==='off' ? '연결 끊김' : s.state==='fail' ? '⚠️ 화면 영상이 학교 네트워크에서 막혔어요' : '화면 공유를 기다리는 중';
       s.el.querySelector('.name').textContent = s.name;
       s.el.querySelector('.dot').className = 'dot ' + (s.state==='live'?'live':s.state==='wait'?'wait':'');
       s.el.querySelector('.badge').classList.toggle('hidden', !s.hand);
@@ -414,28 +465,48 @@ function initStudent(){
 
   function connect(code, name){
     const teacherId = PREFIX + code;
+    diag('server', '…');
     if (!peer || peer.destroyed) {
       peer = new Peer(PEER_OPTS);
-      peer.on('open', () => dial());
+      const t = setTimeout(() => { if (!peer.open) { diag('server','❌'); setLive('연결 서버에 접속하지 못했어요', '학교 인터넷이 막고 있을 수 있어요. 선생님께 알려 주세요. 자동으로 다시 시도해요.'); } }, 10000);
+      peer.on('open', () => { clearTimeout(t); diag('server','✅'); dial(); });
       peer.on('disconnected', () => !peer.destroyed && setTimeout(()=>peer.reconnect(),1500));
       peer.on('error', err => {
-        if (err.type === 'peer-unavailable') { setLive('선생님 교실을 찾고 있어요…', '코드가 맞는지, 선생님이 교실을 열었는지 확인해 주세요. 자동으로 다시 시도해요.'); scheduleRetry(); }
+        if (err.type === 'peer-unavailable') { diag('teacher','❌'); setLive('선생님 교실을 찾고 있어요…', '코드가 맞는지, 선생님이 교실을 열었는지 확인해 주세요. 자동으로 다시 시도해요.'); scheduleRetry(); }
         else if (err.type === 'network' || err.type==='server-error' || err.type==='socket-error') { setLive('인터넷 연결을 확인해 주세요', '자동으로 다시 시도해요.'); scheduleRetry(); }
         else console.warn(err);
       });
-    } else if (peer.open) dial();
+    } else if (peer.open) { diag('server','✅'); dial(); }
 
     function dial(){
       if (ended) return;
-      conn = peer.connect(teacherId, {metadata:{name}, reliable:true});
-      conn.on('open', () => {
+      if (conn) { try { conn.close(); } catch(e){} }
+      if (call) { try { call.close(); } catch(e){} }
+      diag('teacher','…'); diag('video','');
+      const c = conn = peer.connect(teacherId, {metadata:{name}, reliable:true});
+      // 서버는 됐는데 선생님 기기와 직접 연결이 12초 안에 안 되면 → 네트워크 차단 가능성
+      const t = setTimeout(() => {
+        if (c.open || ended || conn !== c) return;
+        diag('teacher','❌');
+        setLive('선생님 컴퓨터와 직접 연결이 안 돼요', '학교 네트워크가 기기끼리의 연결을 막고 있을 수 있어요. 선생님께 알려 주세요. 자동으로 다시 시도해요.');
+        conn = null; try { c.close(); } catch(e){}
+        scheduleRetry();
+      }, 12000);
+      c.on('open', () => {
+        clearTimeout(t); diag('teacher','✅'); diag('video','…');
         call = peer.call(teacherId, stream, {metadata:{name}});
+        const pc = call.peerConnection;
+        if (pc) pc.addEventListener('iceconnectionstatechange', () => {
+          const st = pc.iceConnectionState;
+          if (st === 'connected' || st === 'completed') diag('video','✅');
+          if (st === 'failed') diag('video','❌');
+        });
         setLive('선생님께 화면을 보여 주는 중', '이 창은 닫지 말고 활동하던 화면으로 돌아가세요.');
         $('sBanner').classList.remove('hidden');
         if (hand) conn.send({type:'hand', on:true});
       });
-      conn.on('data', onTeacher);
-      conn.on('close', () => { if (!ended) { $('sBanner').classList.add('hidden'); setLive('선생님과 연결이 끊겼어요', '자동으로 다시 연결하는 중…'); scheduleRetry(); } });
+      c.on('data', onTeacher);
+      c.on('close', () => { if (!ended && conn === c) { $('sBanner').classList.add('hidden'); setLive('선생님과 연결이 끊겼어요', '자동으로 다시 연결하는 중…'); scheduleRetry(); } });
     }
     function scheduleRetry(){ clearTimeout(retryTimer); if (!ended && stream) retryTimer = setTimeout(()=>connect(code,name), 3000); }
   }
@@ -474,6 +545,12 @@ function initStudent(){
     }
   }
   function setLive(t, sub){ $('sTitle').textContent=t; $('sSub').textContent=sub; }
+  const dstate = {server:'', teacher:'', video:''};
+  function diag(k, v){
+    dstate[k] = v;
+    const L = {server:'연결 서버 접속', teacher:'선생님 컴퓨터와 연결', video:'화면 영상 전송'};
+    $('sDiag').innerHTML = Object.keys(L).filter(x=>dstate[x]).map(x=>`${dstate[x]} ${L[x]}`).join('<br>');
+  }
   function addMsg(title, text){
     const d=document.createElement('div'); d.className='msgbox';
     d.innerHTML=`<b>${esc(title)} · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</b>${esc(text)}`;
