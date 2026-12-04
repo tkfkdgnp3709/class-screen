@@ -275,11 +275,13 @@ function startTeacher(code, retry=0){
   $('home').classList.add('hidden');
   $('teacher').classList.remove('hidden');
   try { sessionStorage.setItem('teacherRoom', code); } catch(e){}
-  const link = baseUrl + '?room=' + code;
+  // 학생 링크·QR은 어디서 열든 항상 실제 사이트 주소로 (미리보기·파일 주소는 학생 기기에서 작동 안 함)
+  const link = SITE + '?room=' + code;
+  const siteShort = SITE.replace('https://','').replace(/\/$/,'');
   $('tCode').textContent = code;
   $('tLink').textContent = link;
-  $('tAddr').textContent = isLocalFile ? '(아직 인터넷 주소 없음)' : shortAddr;
-  $('bjAddr').textContent = isLocalFile ? '' : shortAddr;
+  $('tAddr').textContent = siteShort;
+  $('bjAddr').textContent = siteShort;
   $('bjCode').textContent = code;
   $('btnBig').onclick = () => $('bigJoin').classList.remove('hidden');
   $('bigJoin').onclick = () => $('bigJoin').classList.add('hidden');
